@@ -162,7 +162,9 @@ component / example):
   Glue shuts the cloud down, you're limited to the keys you've stored. (True
   cloud independence would need an nRF52 flash dump — out of scope here.)
 - GL04 hardware reports no bolt-position, so the HA `lock` entity is
-  *optimistic* (assumed state).
+  *optimistic* (assumed state). The last operated state (locked/unlocked) is
+  persisted to flash and **restored on boot**, so a reboot no longer leaves the
+  entity showing *unknown* until the next operation.
 - **Not affiliated with or endorsed by Glue Home.** This is independent
   interoperability work for locks their owners already possess. Use at your own
   risk.

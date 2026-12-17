@@ -41,6 +41,15 @@ void GlueLockHub::setup() {
   pref_ = global_preferences->make_preference<KeyBank>(fnv1_hash(identity));
   load_bank_();
   if (lock_) lock_->traits.set_assumed_state(true);
+  // Restore the last operated lock state across reboots. The lock is optimistic
+  // (GL04 has no bolt sensor), so without this a reboot leaves HA showing
+  // "unknown" until the next operation; instead republish the last LOCKED/
+  // UNLOCKED we persisted in finish_op_().
+  state_pref_ = global_preferences->make_preference<uint8_t>(fnv1_hash("glue_lock_state:" + lock_id_));
+  uint8_t saved_state = 0;
+  if (lock_ && state_pref_.load(&saved_state) &&
+      (saved_state == (uint8_t) lock::LOCK_STATE_LOCKED || saved_state == (uint8_t) lock::LOCK_STATE_UNLOCKED))
+    lock_->publish_state(static_cast<lock::LockState>(saved_state));
 }
 void GlueLockHub::load_bank_() {
   if (!pref_.load(&bank_)) {
@@ -393,6 +402,10 @@ void GlueLockHub::handle_frame_(uint8_t cmd, const uint8_t *chal, const std::vec
 }
 void GlueLockHub::finish_op_(bool locked) {
   if (lock_) lock_->publish_state(locked ? lock::LOCK_STATE_LOCKED : lock::LOCK_STATE_UNLOCKED);
+  // Persist the new state so a reboot can restore it instead of showing unknown.
+  uint8_t st = locked ? (uint8_t) lock::LOCK_STATE_LOCKED : (uint8_t) lock::LOCK_STATE_UNLOCKED;
+  state_pref_.save(&st);
+  global_preferences->sync();
   op_state_ = Op::IDLE;
   rx_buf_.clear();
   handles_ready_ = false;

@@ -62,6 +62,7 @@ class GlueLockHub : public Component, public ble_client::BLEClientNode {
   void finish_op_(bool locked_state);
   KeyBank bank_{};
   ESPPreferenceObject pref_;
+  ESPPreferenceObject state_pref_;  // last operated lock state, restored across reboots
   bool bank_healthy_{true};
   std::string lock_id_;
   GlueLock *lock_{nullptr};
