@@ -1,0 +1,37 @@
+--- a/components/glue_lock/glue_lock.cpp
++++ b/components/glue_lock/glue_lock.cpp
+@@ -267,6 +267,20 @@
+           break;
+         }
+       }
++      if (!lc || !wc || !rc) {
++        // Single-characteristic firmware (e.g. GL04A fw 0.50): the lock exposes only
++        // LOCK_PROTOCOL (write + indicate). Wake, commands and responses all share
++        // that one characteristic; there is no separate WAKE_UP / HOST_READY char.
++        for (const char *svc_uuid : CANDIDATE_SERVICES) {
++          const auto svc = esp32_ble::ESPBTUUID::from_raw(svc_uuid);
++          auto *l = parent()->get_characteristic(svc, lp);
++          if (l) {
++            lc = wc = rc = l;
++            ESP_LOGI(TAG, "Single-characteristic Glue lock under service %s", svc_uuid);
++            break;
++          }
++        }
++      }
+       if (!lc || !wc || !rc) { ESP_LOGE(TAG, "Missing Glue characteristics (tried all candidate services)"); break; }
+       lock_char_handle_ = lc->handle;
+       wake_char_handle_ = wc->handle;
+@@ -277,9 +291,11 @@
+       // ESPHome's REG_FOR_NOTIFY handler writes each CCCD with the right bit (indicate for
+       // LOCK_PROTOCOL, notify for HOST_READY) based on the characteristic's properties.
+       // Handles become ready once LOCK_PROTOCOL's CCCD write completes (WRITE_DESCR_EVT).
+-      if (parent()->register_for_notify(rc->handle) != ESP_OK)
++      // Single-char firmware shares one characteristic, so register it only once.
++      if (rc->handle != lc->handle &&
++          esp_ble_gattc_register_for_notify(parent()->get_gattc_if(), parent()->get_remote_bda(), rc->handle) != ESP_OK)
+         ESP_LOGE(TAG, "HOST_READY notification registration failed");
+-      if (parent()->register_for_notify(lc->handle) != ESP_OK)
++      if (esp_ble_gattc_register_for_notify(parent()->get_gattc_if(), parent()->get_remote_bda(), lc->handle) != ESP_OK)
+         ESP_LOGE(TAG, "Notification registration failed");
+       break;
+     }
